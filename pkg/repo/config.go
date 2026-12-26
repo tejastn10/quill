@@ -52,9 +52,9 @@ func CreateUserConfig(name string, email string) error {
 	if err != nil {
 		return fmt.Errorf("failed to create user config file: %w", err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
-	_, err = file.WriteString(fmt.Sprintf("name=%s\nemail=%s\n", name, email))
+	_, err = fmt.Fprintf(file, "name=%s\nemail=%s\n", name, email)
 	if err != nil {
 		return fmt.Errorf("failed to write user config file: %w", err)
 	}
@@ -76,7 +76,7 @@ func ReadUserConfig(repoPath string) (string, string, error) {
 	if err != nil {
 		return "", "", fmt.Errorf("failed to open user config: %w", err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	var name, email string
 	scanner := bufio.NewScanner(file)

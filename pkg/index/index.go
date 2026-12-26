@@ -45,7 +45,7 @@ func LoadIndex(repoPath string) (*Index, error) {
 		}
 		return nil, fmt.Errorf("failed to open index: %w", err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	var idx Index
 	decoder := json.NewDecoder(file)
@@ -76,7 +76,7 @@ func (idx *Index) SaveIndex(repoPath string) error {
 	if err != nil {
 		return fmt.Errorf("failed to create index file: %w", err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	encoder := json.NewEncoder(file)
 	encoder.SetIndent("", "  ") // Pretty print the JSON for debugging.
