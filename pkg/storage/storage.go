@@ -14,23 +14,30 @@ import (
 // Writing a file's contents as a blob in the .quill/objects directory.
 func CreateObject(repoPath string, hash string, data []byte) error {
 	// Constructing object path: .quill/objects/<first_two_hash_chars>/<rest_of_hash>
-	objectDir := filepath.Join(repoPath, ".quill", "objects", hash[:2])
+	objectDir := hash[:2]
 	objectPath := filepath.Join(objectDir, hash[2:])
 
-	_, err := os.Stat(objectPath)
+	// Confine every write to the objects directory
+	root, err := os.OpenRoot(filepath.Join(repoPath, ".quill", "objects"))
+	if err != nil {
+		return fmt.Errorf("failed to open objects directory: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+
+	_, err = root.Stat(objectPath)
 	// Object already exists
 	if err == nil {
 		return nil
 	}
 
 	// Creating the subdirectory if it doesn't exist
-	err = os.Mkdir(objectDir, constants.DirectoryPerms) // Secure directory permissions
+	err = root.Mkdir(objectDir, constants.DirectoryPerms) // Secure directory permissions
 	if err != nil && !os.IsExist(err) {
 		return fmt.Errorf("failed to create object directory: %v", err)
 	}
 
 	// Writing the blob
-	err = os.WriteFile(objectPath, data, constants.ConfigFilePerms) // Secure file permissions
+	err = root.WriteFile(objectPath, data, constants.ConfigFilePerms) // Secure file permissions
 	if err != nil {
 		return fmt.Errorf("failed to write object: %v", err)
 	}
@@ -63,7 +70,14 @@ func WriteTree(repoPath string) (string, error) {
 	var entries []string
 
 	workDir := filepath.Join(repoPath, ".quill", "staging")
-	err := filepath.Walk(workDir, func(path string, info os.FileInfo, err error) error {
+	// Confine every read to the staging directory
+	root, err := os.OpenRoot(workDir)
+	if err != nil {
+		return "", fmt.Errorf("failed to open staging directory: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+
+	err = filepath.Walk(workDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -85,15 +99,8 @@ func WriteTree(repoPath string) (string, error) {
 				return err
 			}
 		} else {
-
-			cleanPath := filepath.Clean(path)
-
-			if !repo.IsPathSafe(cleanPath) {
-				return fmt.Errorf("invalid file path: potential directory traversal attempt")
-			}
-
 			// Read file contents and hash it
-			data, err := os.ReadFile(cleanPath)
+			data, err := root.ReadFile(relPath)
 			if err != nil {
 				return err
 			}
